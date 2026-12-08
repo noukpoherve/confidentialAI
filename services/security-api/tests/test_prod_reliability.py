@@ -174,3 +174,24 @@ def test_entities_next_to_a_person_are_flagged(real_spacy):
     )
     types = {d["type"] for d in decision.detections}
     assert {"PERSONNE", "LIEU", "ORGANISATION"} <= types
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Jean Dupont", True),
+        ("Jean de La Fontaine", True),
+        ("Marie-Claire Durand", True),
+        ("Ludwig van Beethoven", True),
+        ("Jeanne d'Arc", True),
+        ("Python", False),
+        ("Help me write", False),
+        ("price DECIMAL(10,2", False),
+        ("Jean Dupont' and lived", False),
+    ],
+)
+def test_full_name_shape(text, expected):
+    """French NER on English/code yields non-name PER spans: reject them by shape."""
+    from app.agents.afe import _looks_like_full_name
+
+    assert _looks_like_full_name(text) is expected

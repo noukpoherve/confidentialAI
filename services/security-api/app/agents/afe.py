@@ -224,9 +224,59 @@ def spacy_detect(doc, prompt: str):
 _PERSON_LABELS = frozenset({"PER", "PERSON"})
 
 
+# Lowercase particles allowed inside a full name (Jean de La Fontaine, Van der Berg).
+_NAME_PARTICLES = frozenset(
+    {
+        "de",
+        "du",
+        "des",
+        "la",
+        "le",
+        "d'",
+        "van",
+        "von",
+        "der",
+        "den",
+        "da",
+        "di",
+        "del",
+        "bin",
+        "ben",
+        "al",
+        "el",
+    }
+)
+_NON_NAME_CHARS = re.compile(r"[\d()\[\]{}=;:<>/\\@#$%*+|\"]")
+
+
+def _looks_like_full_name(text: str) -> bool:
+    """
+    2+ capitalised words, optional particles, no digits or code symbols.
+
+    The French model applied to English or code yields spans like "Help me write"
+    or "price DECIMAL(10,2": these are not names.
+    """
+    words = text.split()
+    if len(words) < 2 or _NON_NAME_CHARS.search(text):
+        return False
+    capitalised = 0
+    for w in words:
+        core = w.strip("'’.,")
+        if not core:
+            return False
+        if core.lower() in _NAME_PARTICLES:
+            continue
+        if core.lower().startswith(("d'", "d’")):
+            core = core[2:]  # d'Arc, d'Alembert
+        if not core[:1].isupper():
+            return False
+        capitalised += 1
+    return capitalised >= 2
+
+
 def _is_identified_person(ent) -> bool:
-    """A full name (2+ words): a lone first name or capitalised word is not identifying."""
-    return ent.label_ in _PERSON_LABELS and len(ent.text.split()) >= 2
+    """A full name: a lone first name or capitalised word is not identifying."""
+    return ent.label_ in _PERSON_LABELS and _looks_like_full_name(ent.text.strip())
 
 
 def select_sensitive_entities(ents: list) -> list:

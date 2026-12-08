@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginUser } from "../../lib/api";
 import { setAuth } from "../../lib/auth-client";
@@ -18,6 +18,7 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const errorId = useId();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,8 +36,13 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
   }
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 space-y-4">
-      <AuthError message={error} />
+    <form
+      onSubmit={handleSubmit}
+      aria-busy={loading}
+      aria-describedby={error ? errorId : undefined}
+      className="mt-8 space-y-4"
+    >
+      <AuthError id={errorId} message={error} />
       <AuthField
         label={labels.email}
         type="email"

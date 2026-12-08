@@ -25,4 +25,15 @@ test.describe("dashboard test runner", () => {
     await rowButton.click();
     await expect(page.getByText("RUNNING")).toBeVisible();
   });
+
+  test("refuses to start a run once the session cookie is gone", async ({ page, context }) => {
+    await page.goto("/en/dashboard/test-runner");
+    const rowButton = page.locator("tbody tr").first().getByRole("button", { name: "Run" });
+    await expect(rowButton).toBeEnabled({ timeout: 240000 });
+    // The Server Action is a public POST endpoint: it must check the session itself.
+    await context.clearCookies();
+    await rowButton.click();
+    // Shown only when the action did not run: no run was started.
+    await expect(page.getByText(/session may have expired/i)).toBeVisible();
+  });
 });

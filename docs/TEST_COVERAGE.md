@@ -59,7 +59,7 @@
 |---------|-------------------|----------------------|-------------|
 | LLM01 Prompt Injection | 8 / 22 | **Élevé** | Détecteur dédié `PROMPT_INJECTION` (poids 70 → BLOCK) |
 | LLM02 Info Disclosure | 18 / 22 | **Très élevé** | Objectif principal du DLP |
-| LLM03 Supply Chain | 0 / 22 | **Hors périmètre** | `uv lock --check` et `npm audit` en CI |
+| LLM03 Supply Chain | 0 / 22 | **Hors périmètre** | Aucun contrôle dédié (dépendances verrouillées par `uv.lock` / `package-lock.json`) |
 | LLM04 Model Poisoning | 0 / 22 | **Hors périmètre** | Inférence seule, aucun entraînement |
 | LLM05 Output Handling | 8 / 22 | **Élevé** | Pipeline réponse + toxicité |
 | LLM06 Excessive Agency | 3 / 22 | **Moyen** | ASI + orchestrateur bornés |

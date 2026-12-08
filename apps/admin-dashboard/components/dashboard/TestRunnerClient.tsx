@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { startRunAction } from "../../app/[locale]/dashboard/test-runner/actions";
+import { startRunAction, type StartRunResult } from "../../app/[locale]/dashboard/test-runner/actions";
 import type { RunnerSnapshot } from "../../lib/test-runner";
 
 type StatusTone = "idle" | "running" | "pass" | "fail";
@@ -51,9 +51,11 @@ export function TestRunnerClient({ snapshot }: { snapshot: RunnerSnapshot }) {
   function runScenarios(scenarioIds?: string[]) {
     setActionError(null);
     startTransition(async () => {
-      const result = await startRunAction(scenarioIds);
-      if (!result.ok) {
-        setActionError(result.error);
+      // No result when the request never reaches the action (e.g. the middleware
+      // redirects an expired session to /login): tell the user instead of doing nothing.
+      const result: StartRunResult | undefined = await startRunAction(scenarioIds).catch(() => undefined);
+      if (!result?.ok) {
+        setActionError(result?.error ?? "Could not start the run: your session may have expired. Reload the page.");
         return;
       }
       router.refresh();

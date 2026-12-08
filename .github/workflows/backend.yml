@@ -43,7 +43,7 @@ permissions:
 jobs:
   backend:
     name: "Backend (Python API)"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moved to 26.04, unsupported by Playwright
 
     steps:
       - name: Checkout code

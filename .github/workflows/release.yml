@@ -42,7 +42,7 @@ permissions:
 jobs:
   release:
     name: Semantic Release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest moved to 26.04, unsupported by Playwright
     # Skip the "chore: release vX.Y.Z" commit pushed by release-it
     # to prevent an infinite trigger loop.
     if: "!startsWith(github.event.head_commit.message, 'chore: release')"

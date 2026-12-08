@@ -117,13 +117,12 @@ When Qdrant is running, you can open `http://localhost:6333/dashboard` or `curl 
 cd services/security-api
 uv python pin 3.13
 uv sync --group dev
-uv run python -m spacy download fr_core_news_sm   # phrase-based LEGAL_HR; skip if SPACY_ENABLED=false
 uv run uvicorn app.main:app --reload --port 8080
 ```
 
 API docs: `http://localhost:8080/docs` · Health: `http://localhost:8080/health` (includes non-secret LLM config flags)
 
-The spaCy model is optional at runtime: if missing, start the API with `SPACY_ENABLED=false` in `services/security-api/.env`, or install the model as above.
+The spaCy model `fr_core_news_sm` is a pinned dependency, installed by `uv sync` / `pip install -e .`. Set `SPACY_ENABLED=false` to skip loading it.
 
 ### 4.2b Run the API (alternative: venv + pip)
 
@@ -135,7 +134,6 @@ python3 -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -e .
 pip install pytest          # optional, for running tests
-python -m spacy download fr_core_news_sm   # optional; omit if SPACY_ENABLED=false
 uvicorn app.main:app --reload --port 8080
 ```
 

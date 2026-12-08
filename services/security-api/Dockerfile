@@ -13,9 +13,6 @@ COPY pyproject.toml uv.lock ./
 # --frozen ensures exact versions from uv.lock (reproducible builds)
 RUN uv sync --frozen --no-dev
 
-# Download the spaCy model into the venv (not a PyPI package, installed separately)
-RUN .venv/bin/python -m spacy download fr_core_news_sm
-
 # ── Stage 2: minimal runtime image ───────────────────────────────────────────
 FROM python:3.13-slim AS runtime
 
@@ -24,7 +21,7 @@ WORKDIR /app
 # Non-root user for security
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
-# Copy venv from builder (includes packages + spaCy model)
+# Copy venv from builder (includes packages + the spaCy model, a locked dependency)
 COPY --from=builder /app/.venv .venv
 
 # Copy application code

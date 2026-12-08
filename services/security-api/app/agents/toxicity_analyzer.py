@@ -21,12 +21,16 @@ Behaviour:
 """
 
 import json
+import logging
 import re
 
 import httpx
 
 from app.core.config import settings
+from app.core.llm_compat import chat_model_extra_params, error_snippet
 from app.core.policy_engine import PolicyDecision
+
+logger = logging.getLogger(__name__)
 
 # ── LLM system prompt ─────────────────────────────────────────────────────────
 _SYSTEM_PROMPT = """\
@@ -146,6 +150,7 @@ def _call_toxicity_llm(text: str) -> dict | None:
         "temperature": 0,
         "max_tokens": 800,
         "response_format": {"type": "json_object"},
+        **chat_model_extra_params(settings.llm_classifier_model),
     }
 
     try:
@@ -154,10 +159,17 @@ def _call_toxicity_llm(text: str) -> dict | None:
         ) as client:
             resp = client.post(url, headers=headers, json=body)
         if not resp.is_success:
+            logger.warning(
+                "Toxicity analyzer HTTP %d model=%s: %s",
+                resp.status_code,
+                settings.llm_classifier_model,
+                error_snippet(resp.text),
+            )
             return None
         content = resp.json()["choices"][0]["message"]["content"]
         return json.loads(content)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Toxicity analyzer request failed: %s", exc)
         return None
 
 

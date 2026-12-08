@@ -4,9 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { registerUser } from "../../lib/api";
 import { setAuth } from "../../lib/auth-client";
-
-const inputCls =
-  "mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/20";
+import { AuthError, AuthField } from "./AuthField";
 
 interface Labels {
   email: string;
@@ -37,39 +35,25 @@ export function RegisterForm({ locale, labels }: { locale: string; labels: Label
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-8 space-y-4">
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          {labels.email}
-        </label>
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className={inputCls}
-          autoComplete="email"
-        />
-      </div>
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          {labels.password}
-        </label>
-        <input
-          type="password"
-          required
-          minLength={8}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={inputCls}
-          autoComplete="new-password"
-        />
-      </div>
+    <form onSubmit={handleSubmit} aria-busy={loading} className="mt-8 space-y-4">
+      <AuthError message={error} />
+      <AuthField
+        label={labels.email}
+        type="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        autoComplete="email"
+      />
+      <AuthField
+        label={labels.password}
+        type="password"
+        required
+        minLength={8}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="new-password"
+      />
       <button
         type="submit"
         disabled={loading}

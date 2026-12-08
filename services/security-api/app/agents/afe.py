@@ -221,6 +221,44 @@ def spacy_detect(doc, prompt: str):
         yield ent
 
 
+_PERSON_LABELS = frozenset({"PER", "PERSON"})
+
+
+def _is_identified_person(ent) -> bool:
+    """A full name (2+ words): a lone first name or capitalised word is not identifying."""
+    return ent.label_ in _PERSON_LABELS and len(ent.text.split()) >= 2
+
+
+def select_sensitive_entities(ents: list) -> list:
+    """
+    Keep only entities that are sensitive in context.
+
+    Places, organisations and MISC entities are public knowledge on their own
+    ("capitale de la France", "iPhone", "Révolution française"): fr_core_news_sm
+    tags them in nearly every prompt. They become quasi-identifiers only next to
+    an identified person ("Jean Dupont habite à Lyon"), so they are reported only
+    when such a person is present.
+    """
+    if not any(_is_identified_person(e) for e in ents):
+        return []
+    return [
+        e
+        for e in ents
+        if _is_identified_person(e)
+        or (e.label_ not in _PERSON_LABELS and not _is_sentence_initial_word(e))
+    ]
+
+
+def _is_sentence_initial_word(ent) -> bool:
+    """Single word opening a sentence: usually a capitalised verb ("Parle-moi", "Résume")."""
+    if len(ent.text.split()) > 1:
+        return False
+    if ent.start_char == 0:
+        return True
+    before = ent.doc.text[: ent.start_char].rstrip()
+    return not before or before[-1] in ".!?\n:"
+
+
 def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     try:
         nlp = _nlp_for_ner()
@@ -236,7 +274,7 @@ def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     seen_span: set[tuple[int, int]] = set()
     added = 0
 
-    for ent in spacy_detect(doc, prompt):
+    for ent in select_sensitive_entities(list(spacy_detect(doc, prompt))):
         key = (ent.start_char, ent.end_char)
         if key in seen_span:
             continue

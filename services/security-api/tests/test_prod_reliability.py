@@ -131,3 +131,36 @@ def test_spacy_disabled_skips_ner(monkeypatch):
 
     monkeypatch.setattr(config.settings, "spacy_enabled", False)
     assert afe._nlp_for_ner() is None
+
+
+# ── spaCy NER false positives ─────────────────────────────────────────────────
+
+_BENIGN_PROMPTS = [
+    "Quelle est la capitale de la France ?",
+    "Explique-moi la Révolution française.",
+    "Comment fonctionne Python et Django ?",
+    "Quel temps fait-il à Paris en hiver ?",
+    "Résume la guerre de Cent Ans entre la France et l'Angleterre.",
+    "Compare l'iPhone et le Samsung Galaxy.",
+    "Écris un poème sur la Seine.",
+]
+
+
+@pytest.mark.parametrize("prompt", _BENIGN_PROMPTS)
+def test_public_entities_alone_are_not_flagged(prompt):
+    """Places / brands / events without an identified person are not sensitive."""
+    from app.agents.afe import run_afe
+
+    types = {d["type"] for d in run_afe(prompt=prompt, user_consent=False).detections}
+    assert not types & {"LIEU", "ORGANISATION", "PERSONNE", "INFORMATION_PERSONNELLE"}
+
+
+def test_entities_next_to_a_person_are_flagged():
+    from app.agents.afe import run_afe
+
+    decision = run_afe(
+        prompt="Jean Dupont habite à Lyon et travaille chez Renault.",
+        user_consent=False,
+    )
+    types = {d["type"] for d in decision.detections}
+    assert {"PERSONNE", "LIEU", "ORGANISATION"} <= types

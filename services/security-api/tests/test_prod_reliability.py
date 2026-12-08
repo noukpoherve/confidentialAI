@@ -146,8 +146,18 @@ _BENIGN_PROMPTS = [
 ]
 
 
+@pytest.fixture
+def real_spacy(monkeypatch):
+    """Force the real NER model on, whatever SPACY_ENABLED says in this environment."""
+    from app.core import spacy_detectors
+
+    monkeypatch.setattr(config.settings, "spacy_enabled", True)
+    monkeypatch.setattr(spacy_detectors, "_load_error", None)
+    assert spacy_detectors.get_nlp() is not None
+
+
 @pytest.mark.parametrize("prompt", _BENIGN_PROMPTS)
-def test_public_entities_alone_are_not_flagged(prompt):
+def test_public_entities_alone_are_not_flagged(real_spacy, prompt):
     """Places / brands / events without an identified person are not sensitive."""
     from app.agents.afe import run_afe
 
@@ -155,7 +165,7 @@ def test_public_entities_alone_are_not_flagged(prompt):
     assert not types & {"LIEU", "ORGANISATION", "PERSONNE", "INFORMATION_PERSONNELLE"}
 
 
-def test_entities_next_to_a_person_are_flagged():
+def test_entities_next_to_a_person_are_flagged(real_spacy):
     from app.agents.afe import run_afe
 
     decision = run_afe(

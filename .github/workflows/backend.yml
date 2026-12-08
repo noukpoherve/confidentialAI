@@ -95,7 +95,6 @@ jobs:
           APP_ENV: "test"
           AUTH_SECRET_KEY: "test-secret-for-ci-only-minimum-32-chars"
           MONGODB_URI: "mongodb://localhost:27017"
-          SPACY_ENABLED: "false"
         run: just test-cov
 
       # ── Docker build + push (main only) ───────────────────────────────────────

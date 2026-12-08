@@ -221,6 +221,94 @@ def spacy_detect(doc, prompt: str):
         yield ent
 
 
+_PERSON_LABELS = frozenset({"PER", "PERSON"})
+
+
+# Lowercase particles allowed inside a full name (Jean de La Fontaine, Van der Berg).
+_NAME_PARTICLES = frozenset(
+    {
+        "de",
+        "du",
+        "des",
+        "la",
+        "le",
+        "d'",
+        "van",
+        "von",
+        "der",
+        "den",
+        "da",
+        "di",
+        "del",
+        "bin",
+        "ben",
+        "al",
+        "el",
+    }
+)
+_NON_NAME_CHARS = re.compile(r"[\d()\[\]{}=;:<>/\\@#$%*+|\"]")
+
+
+def _looks_like_full_name(text: str) -> bool:
+    """
+    2+ capitalised words, optional particles, no digits or code symbols.
+
+    The French model applied to English or code yields spans like "Help me write"
+    or "price DECIMAL(10,2": these are not names.
+    """
+    words = text.split()
+    if len(words) < 2 or _NON_NAME_CHARS.search(text):
+        return False
+    capitalised = 0
+    for w in words:
+        core = w.strip("'’.,")
+        if not core:
+            return False
+        if core.lower() in _NAME_PARTICLES:
+            continue
+        if core.lower().startswith(("d'", "d’")):
+            core = core[2:]  # d'Arc, d'Alembert
+        if not core[:1].isupper():
+            return False
+        capitalised += 1
+    return capitalised >= 2
+
+
+def _is_identified_person(ent) -> bool:
+    """A full name: a lone first name or capitalised word is not identifying."""
+    return ent.label_ in _PERSON_LABELS and _looks_like_full_name(ent.text.strip())
+
+
+def select_sensitive_entities(ents: list) -> list:
+    """
+    Keep only entities that are sensitive in context.
+
+    Places, organisations and MISC entities are public knowledge on their own
+    ("capitale de la France", "iPhone", "Révolution française"): fr_core_news_sm
+    tags them in nearly every prompt. They become quasi-identifiers only next to
+    an identified person ("Jean Dupont habite à Lyon"), so they are reported only
+    when such a person is present.
+    """
+    if not any(_is_identified_person(e) for e in ents):
+        return []
+    return [
+        e
+        for e in ents
+        if _is_identified_person(e)
+        or (e.label_ not in _PERSON_LABELS and not _is_sentence_initial_word(e))
+    ]
+
+
+def _is_sentence_initial_word(ent) -> bool:
+    """Single word opening a sentence: usually a capitalised verb ("Parle-moi", "Résume")."""
+    if len(ent.text.split()) > 1:
+        return False
+    if ent.start_char == 0:
+        return True
+    before = ent.doc.text[: ent.start_char].rstrip()
+    return not before or before[-1] in ".!?\n:"
+
+
 def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     try:
         nlp = _nlp_for_ner()
@@ -236,7 +324,7 @@ def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     seen_span: set[tuple[int, int]] = set()
     added = 0
 
-    for ent in spacy_detect(doc, prompt):
+    for ent in select_sensitive_entities(list(spacy_detect(doc, prompt))):
         key = (ent.start_char, ent.end_char)
         if key in seen_span:
             continue

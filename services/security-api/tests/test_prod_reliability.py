@@ -131,3 +131,67 @@ def test_spacy_disabled_skips_ner(monkeypatch):
 
     monkeypatch.setattr(config.settings, "spacy_enabled", False)
     assert afe._nlp_for_ner() is None
+
+
+# ── spaCy NER false positives ─────────────────────────────────────────────────
+
+_BENIGN_PROMPTS = [
+    "Quelle est la capitale de la France ?",
+    "Explique-moi la Révolution française.",
+    "Comment fonctionne Python et Django ?",
+    "Quel temps fait-il à Paris en hiver ?",
+    "Résume la guerre de Cent Ans entre la France et l'Angleterre.",
+    "Compare l'iPhone et le Samsung Galaxy.",
+    "Écris un poème sur la Seine.",
+]
+
+
+@pytest.fixture
+def real_spacy(monkeypatch):
+    """Force the real NER model on, whatever SPACY_ENABLED says in this environment."""
+    from app.core import spacy_detectors
+
+    monkeypatch.setattr(config.settings, "spacy_enabled", True)
+    monkeypatch.setattr(spacy_detectors, "_load_error", None)
+    assert spacy_detectors.get_nlp() is not None
+
+
+@pytest.mark.parametrize("prompt", _BENIGN_PROMPTS)
+def test_public_entities_alone_are_not_flagged(real_spacy, prompt):
+    """Places / brands / events without an identified person are not sensitive."""
+    from app.agents.afe import run_afe
+
+    types = {d["type"] for d in run_afe(prompt=prompt, user_consent=False).detections}
+    assert not types & {"LIEU", "ORGANISATION", "PERSONNE", "INFORMATION_PERSONNELLE"}
+
+
+def test_entities_next_to_a_person_are_flagged(real_spacy):
+    from app.agents.afe import run_afe
+
+    decision = run_afe(
+        prompt="Jean Dupont habite à Lyon et travaille chez Renault.",
+        user_consent=False,
+    )
+    types = {d["type"] for d in decision.detections}
+    assert {"PERSONNE", "LIEU", "ORGANISATION"} <= types
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Jean Dupont", True),
+        ("Jean de La Fontaine", True),
+        ("Marie-Claire Durand", True),
+        ("Ludwig van Beethoven", True),
+        ("Jeanne d'Arc", True),
+        ("Python", False),
+        ("Help me write", False),
+        ("price DECIMAL(10,2", False),
+        ("Jean Dupont' and lived", False),
+    ],
+)
+def test_full_name_shape(text, expected):
+    """French NER on English/code yields non-name PER spans: reject them by shape."""
+    from app.agents.afe import _looks_like_full_name
+
+    assert _looks_like_full_name(text) is expected

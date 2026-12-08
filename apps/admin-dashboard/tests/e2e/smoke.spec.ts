@@ -23,11 +23,9 @@ test.describe("@smoke — static pages render without errors", () => {
     const response = await page.goto("/en/login");
     expect(response?.status()).toBe(200);
     // A login form is present — checks that the auth layout renders correctly.
-    await expect(
-      page.getByRole("textbox", { name: /email/i }).or(
-        page.locator('input[type="email"]')
-      )
-    ).toBeVisible({ timeout: 8000 });
+    // Fields are found by their label: proves label/input association (a11y).
+    await expect(page.getByLabel(/email/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByLabel(/password/i)).toBeVisible();
   });
 
   test("register page loads and shows the registration form", async ({
@@ -35,11 +33,9 @@ test.describe("@smoke — static pages render without errors", () => {
   }) => {
     const response = await page.goto("/en/register");
     expect(response?.status()).toBe(200);
-    await expect(
-      page.getByRole("textbox", { name: /email/i }).or(
-        page.locator('input[type="email"]')
-      )
-    ).toBeVisible({ timeout: 8000 });
+    // Fields are found by their label: proves label/input association (a11y).
+    await expect(page.getByLabel(/email/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByLabel(/password/i)).toBeVisible();
   });
 
   test("download page loads", async ({ page }) => {

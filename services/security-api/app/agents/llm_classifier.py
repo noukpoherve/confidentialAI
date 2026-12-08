@@ -5,6 +5,7 @@ import time
 import httpx
 
 from app.core.config import settings
+from app.core.llm_compat import chat_model_extra_params, error_snippet
 from app.core.policy_engine import PolicyDecision
 
 logger = logging.getLogger(__name__)
@@ -136,6 +137,7 @@ def _call_classifier(text: str, *, response_moral: bool = False) -> dict | None:
             {"role": "system", "content": "You output strict JSON only."},
             {"role": "user", "content": user_content},
         ],
+        **chat_model_extra_params(settings.llm_classifier_model),
     }
 
     last_exc: Exception | None = None
@@ -157,10 +159,12 @@ def _call_classifier(text: str, *, response_moral: bool = False) -> dict | None:
                 continue
             if not response.is_success:
                 logger.warning(
-                    "LLM classifier HTTP %d (attempt %d/%d)",
+                    "LLM classifier HTTP %d (attempt %d/%d) model=%s: %s",
                     response.status_code,
                     attempt + 1,
                     _MAX_RETRIES + 1,
+                    settings.llm_classifier_model,
+                    error_snippet(response.text),
                 )
                 return None
             payload = response.json()

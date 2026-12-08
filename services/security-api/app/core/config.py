@@ -1,4 +1,7 @@
+import logging
 import os
+import secrets
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from pydantic import BaseModel
@@ -14,6 +17,90 @@ load_dotenv()
 _llm_api_key: str = os.getenv("LLM_CLASSIFIER_API_KEY", os.getenv("OPENAI_API_KEY", ""))
 _llm_enabled_default: str = "true" if _llm_api_key else "false"
 
+_logger = logging.getLogger(__name__)
+
+DEV_ENVS: frozenset[str] = frozenset({"dev", "development", "local", "test"})
+
+# Placeholder secrets shipped in code or docs. They are public, so a token signed
+# with any of them can be forged by anyone: they are treated as "not set".
+KNOWN_PLACEHOLDER_SECRETS: frozenset[str] = frozenset(
+    {
+        "change-me-for-production-with-at-least-32-chars",
+        "change-me-for-production-with-at-least-32-random-chars",
+    }
+)
+MIN_SECRET_LENGTH = 32
+
+_app_env: str = os.getenv("APP_ENV", os.getenv("ENV", "development")).lower()
+
+
+def _resolve_auth_secret() -> tuple[str, bool]:
+    """
+    Return (secret, is_ephemeral).
+
+    There is deliberately no fixed fallback secret: when AUTH_SECRET_KEY is missing
+    or a known placeholder, a random per-process secret is generated. Tokens then
+    cannot be forged, they simply stop being valid after a restart. Production
+    startup refuses this situation explicitly (see app.main._startup_checks).
+    """
+    raw = os.getenv("AUTH_SECRET_KEY", "").strip()
+    if raw and raw not in KNOWN_PLACEHOLDER_SECRETS:
+        return raw, False
+    return secrets.token_urlsafe(48), True
+
+
+_auth_secret, _auth_secret_ephemeral = _resolve_auth_secret()
+
+
+def _normalize_api_base(base: str) -> str:
+    """
+    Fix common OpenAI-compatible base URL mistakes.
+
+    Groq serves its OpenAI-compatible API under /openai/v1; https://api.groq.com/v1
+    answers 404 on every endpoint, which silently disables the LLM layer.
+    """
+    base = base.strip().rstrip("/")
+    parsed = urlparse(base)
+    if parsed.netloc == "api.groq.com" and not parsed.path.startswith("/openai"):
+        fixed = "https://api.groq.com/openai/v1"
+        _logger.warning(
+            "LLM_CLASSIFIER_API_BASE=%s is not a valid Groq base URL, using %s",
+            base,
+            fixed,
+        )
+        return fixed
+    return base
+
+
+def _is_groq_key(key: str) -> bool:
+    return key.startswith("gsk_")
+
+
+_llm_api_base: str = _normalize_api_base(
+    os.getenv("LLM_CLASSIFIER_API_BASE", "https://api.openai.com/v1")
+)
+
+
+def _resolve_openai_key() -> str:
+    """
+    Key for OpenAI-only endpoints (embeddings, image moderation).
+
+    Groq exposes neither /embeddings nor /moderations, so these features need a
+    real OpenAI key. A Groq key (gsk_...) found in OPENAI_API_KEY is rejected
+    instead of producing 401/404 on every call.
+    """
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not key and urlparse(_llm_api_base).netloc == "api.openai.com":
+        # Classifier already points at OpenAI: its key works for the other endpoints.
+        key = _llm_api_key.strip()
+    if _is_groq_key(key):
+        _logger.warning(
+            "OPENAI_API_KEY holds a Groq key (gsk_...). Embeddings and image "
+            "moderation need a real OpenAI key and are disabled."
+        )
+        return ""
+    return key
+
 
 class Settings(BaseModel):
     """
@@ -28,7 +115,7 @@ class Settings(BaseModel):
 
     api_name: str = "confidential-agent-security-api"
     api_version: str = "0.1.0"
-    app_env: str = os.getenv("APP_ENV", os.getenv("ENV", "development")).lower()
+    app_env: str = _app_env
     max_prompt_chars: int = 20_000
     enable_strict_block_on_secret: bool = True
     mongodb_uri: str = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
@@ -51,9 +138,7 @@ class Settings(BaseModel):
     llm_classifier_enabled: bool = (
         os.getenv("LLM_CLASSIFIER_ENABLED", _llm_enabled_default).lower() == "true"
     )
-    llm_classifier_api_base: str = os.getenv(
-        "LLM_CLASSIFIER_API_BASE", "https://api.openai.com/v1"
-    )
+    llm_classifier_api_base: str = _llm_api_base
     llm_classifier_model: str = os.getenv("LLM_CLASSIFIER_MODEL", "gpt-4.1-mini")
     llm_classifier_api_key: str = _llm_api_key
     llm_classifier_timeout_seconds: float = float(
@@ -65,9 +150,9 @@ class Settings(BaseModel):
     image_moderation_timeout_seconds: float = float(
         os.getenv("IMAGE_MODERATION_TIMEOUT_SECONDS", "15")
     )
-    auth_secret_key: str = os.getenv(
-        "AUTH_SECRET_KEY", "change-me-for-production-with-at-least-32-chars"
-    )
+    auth_secret_key: str = _auth_secret
+    # True when no usable AUTH_SECRET_KEY was provided and a random one was generated.
+    auth_secret_ephemeral: bool = _auth_secret_ephemeral
     auth_algorithm: str = os.getenv("AUTH_ALGORITHM", "HS256")
     auth_access_token_minutes: int = int(os.getenv("AUTH_ACCESS_TOKEN_MINUTES", "120"))
     users_collection: str = os.getenv("MONGODB_USERS_COLLECTION", "users")
@@ -106,6 +191,12 @@ class Settings(BaseModel):
     qdrant_collection: str = os.getenv(
         "QDRANT_COLLECTION", "confidential_agent_incidents"
     )
+    # OpenAI-only endpoints (embeddings, image moderation). Kept separate from the
+    # LLM classifier so the classifier can run on Groq while these stay on OpenAI.
+    openai_api_base: str = _normalize_api_base(
+        os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1")
+    )
+    openai_api_key: str = _resolve_openai_key()
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
     embedding_dimensions: int = int(os.getenv("EMBEDDING_DIMENSIONS", "1536"))
     vector_match_min_score: float = float(os.getenv("VECTOR_MATCH_MIN_SCORE", "0.88"))

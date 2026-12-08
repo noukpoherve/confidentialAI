@@ -85,12 +85,13 @@ def _call_moderation_api(image_base64: str, mime_type: str) -> dict | None:
     POST the image to POST /v1/moderations using omni-moderation-latest.
     Returns the first result dict or None on any error (fail-open).
     """
-    if not settings.llm_classifier_api_key:
+    if not settings.openai_api_key:
         return None
 
-    url = f"{settings.llm_classifier_api_base.rstrip('/')}/moderations"
+    # Moderation is OpenAI-only (Groq has no /moderations endpoint).
+    url = f"{settings.openai_api_base.rstrip('/')}/moderations"
     headers = {
-        "Authorization": f"Bearer {settings.llm_classifier_api_key}",
+        "Authorization": f"Bearer {settings.openai_api_key}",
         "Content-Type": "application/json",
     }
     body = {

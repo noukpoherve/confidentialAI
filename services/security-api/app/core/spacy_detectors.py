@@ -42,37 +42,57 @@ SPACY_LEGAL_HR_PHRASES: tuple[str, ...] = (
     "disability accommodations",
 )
 
+# Pipeline components the app never reads (only tokens + entities are used).
+# Excluding them divides the model's memory by ~2.6 (229 MB -> 87 MB for
+# fr_core_news_sm), which keeps the API inside a 512 MB instance.
+_UNUSED_COMPONENTS = ("morphologizer", "parser", "attribute_ruler", "lemmatizer")
+
 _nlp: Language | None = None
 _matcher: PhraseMatcher | None = None
 _load_error: str | None = None
 
 
-def _ensure_matcher() -> tuple[Language | None, PhraseMatcher | None]:
-    global _nlp, _matcher, _load_error
-    if not settings.spacy_enabled:
-        return None, None
-    if _load_error is not None:
-        return None, None
-    if _matcher is not None and _nlp is not None:
-        return _nlp, _matcher
+def get_nlp() -> Language | None:
+    """
+    The single shared spaCy pipeline (tokenizer + NER), loaded once per process.
+
+    Every spaCy consumer must go through here: loading the model twice doubled
+    memory and got the production instance OOM-killed.
+    """
+    global _nlp, _load_error
+    if not settings.spacy_enabled or _load_error is not None:
+        return None
+    if _nlp is not None:
+        return _nlp
     try:
         import spacy
-        from spacy.matcher import PhraseMatcher as PM
 
-        _nlp = spacy.load(settings.spacy_model)
-        matcher = PM(_nlp.vocab, attr="LOWER")
-        patterns = [_nlp.make_doc(p) for p in SPACY_LEGAL_HR_PHRASES]
-        matcher.add("LEGAL_HR", patterns)
-        _matcher = matcher
-        return _nlp, _matcher
+        _nlp = spacy.load(settings.spacy_model, exclude=list(_UNUSED_COMPONENTS))
+        return _nlp
     except Exception as e:
         _load_error = str(e)
         logger.warning(
-            "spaCy LEGAL_HR matcher disabled (%s). Install model: python -m spacy download %s",
+            "spaCy disabled (%s). Model %s is a pyproject dependency: run uv sync.",
             e,
             settings.spacy_model,
         )
+        return None
+
+
+def _ensure_matcher() -> tuple[Language | None, PhraseMatcher | None]:
+    global _matcher
+    nlp = get_nlp()
+    if nlp is None:
         return None, None
+    if _matcher is not None:
+        return nlp, _matcher
+    from spacy.matcher import PhraseMatcher as PM
+
+    matcher = PM(nlp.vocab, attr="LOWER")
+    # make_doc = tokenizer only: phrase patterns need no model inference.
+    matcher.add("LEGAL_HR", [nlp.make_doc(p) for p in SPACY_LEGAL_HR_PHRASES])
+    _matcher = matcher
+    return nlp, _matcher
 
 
 def is_spacy_legal_hr_ready() -> bool:
@@ -88,7 +108,8 @@ def collect_spacy_legal_hr_spans(
     if nlp is None or matcher is None or not text.strip():
         return []
 
-    doc = nlp(text)
+    # Matching on LOWER only needs tokens: skip NER inference here.
+    doc = nlp.make_doc(text)
     used: list[tuple[int, int]] = list(existing_legal_spans)
 
     def overlaps_any(start: int, end: int) -> bool:

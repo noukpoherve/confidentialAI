@@ -30,13 +30,13 @@ def _cache_key(text: str) -> str:
 def get_embedding(text: str) -> list[float] | None:
     """
     Returns the embedding vector for `text`, or None on failure / empty input.
-    Uses LLM_CLASSIFIER_API_BASE + the same API key as other OpenAI calls.
+    Uses OPENAI_API_BASE + OPENAI_API_KEY (Groq has no embeddings endpoint).
     Retries on transient network errors and rate-limits (HTTP 429).
     """
     stripped = text.strip()
     if not stripped:
         return None
-    if not settings.llm_classifier_api_key:
+    if not settings.openai_api_key:
         return None
 
     key = _cache_key(stripped)
@@ -44,9 +44,9 @@ def get_embedding(text: str) -> list[float] | None:
         _EMBED_CACHE.move_to_end(key)
         return _EMBED_CACHE[key]
 
-    url = f"{settings.llm_classifier_api_base.rstrip('/')}/embeddings"
+    url = f"{settings.openai_api_base.rstrip('/')}/embeddings"
     headers = {
-        "Authorization": f"Bearer {settings.llm_classifier_api_key}",
+        "Authorization": f"Bearer {settings.openai_api_key}",
         "Content-Type": "application/json",
     }
     body: dict = {
@@ -76,8 +76,11 @@ def get_embedding(text: str) -> list[float] | None:
                 )
                 continue
             if not response.is_success:
-                logger.debug(
-                    "Embedding HTTP %d (attempt %d)", response.status_code, attempt + 1
+                logger.warning(
+                    "Embedding HTTP %d (attempt %d): %s",
+                    response.status_code,
+                    attempt + 1,
+                    (response.text or "")[:300],
                 )
                 return None
             payload = response.json()

@@ -147,9 +147,10 @@ With `uv` (recommended):
 cd services/security-api
 uv python pin 3.13
 uv sync --group dev
-uv run python -m spacy download fr_core_news_sm   # optional
 uv run uvicorn app.main:app --reload --port 8080  # start server
 ```
+
+The spaCy model `fr_core_news_sm` is a pinned dependency, installed by `uv sync` / `pip install -e .`. Set `SPACY_ENABLED=false` to skip loading it.
 
 Without `uv` (pip fallback):
 
@@ -158,7 +159,6 @@ cd services/security-api
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -e .
-python -m spacy download fr_core_news_sm   # optional
 uvicorn app.main:app --reload --port 8080
 ```
 

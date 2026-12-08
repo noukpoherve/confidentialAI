@@ -20,6 +20,9 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.0.0",
     # GLiNER: optional local transformer NER (install separately — see docs/ARCHITECTURE.md)
     # "gliner>=0.2.0",
+    # spaCy French model, pinned to the spaCy 3.8 line. Installed as a regular
+    # dependency so every build (Koyeb buildpack, Docker, CI, local) ships it.
+    "fr-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl",
 ]
 
 [dependency-groups]

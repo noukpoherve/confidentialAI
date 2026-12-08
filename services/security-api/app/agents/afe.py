@@ -18,6 +18,7 @@ from app.core.policy_engine import (
     _score_hits,
     analyze_prompt,
 )
+from app.core.spacy_detectors import get_nlp
 from app.core.user_store import get_user_store
 
 logger = logging.getLogger(__name__)
@@ -117,55 +118,10 @@ PROFANITY_TOKENS = frozenset(
     }
 )
 
-# Prefer large models when installed; fall back to sm so NER still runs (lg is often missing locally).
-_FR_NER_MODELS = ("fr_core_news_lg", "fr_core_news_md", "fr_core_news_sm")
-_EN_NER_MODELS = ("en_core_web_lg", "en_core_web_md", "en_core_web_sm")
 
-
-@lru_cache(maxsize=8)
-def _load_spacy_model(model_name: str):
-    import spacy
-
-    return spacy.load(model_name)
-
-
-def _nlp_for_ner(lang_code: str):
-    """
-    Return a loaded spaCy pipeline for NER, or None if no model could be loaded.
-    French text → try French models first; other languages → English then French sm as last resort.
-    """
-    use_fr = lang_code == "fr"
-    candidates = _FR_NER_MODELS if use_fr else (*_EN_NER_MODELS, *_FR_NER_MODELS)
-    last_err: Exception | None = None
-    for name in candidates:
-        try:
-            nlp = _load_spacy_model(name)
-            if name != (candidates[0] if use_fr else _EN_NER_MODELS[0]):
-                logger.info(
-                    "spaCy NER using fallback model %s (preferred lg/md not installed)",
-                    name,
-                )
-            return nlp
-        except Exception as e:
-            last_err = e
-            continue
-    if last_err:
-        logger.warning(
-            "spaCy NER disabled — no usable model (%s). Install: python -m spacy download fr_core_news_sm",
-            last_err,
-        )
-    return None
-
-
-def _detect_language_code(text: str) -> str:
-    try:
-        from langdetect import detect
-
-        if not (text or "").strip():
-            return "en"
-        return detect(text)
-    except Exception:
-        return "en"
+def _nlp_for_ner():
+    """Shared spaCy pipeline (one model in memory for the whole process)."""
+    return get_nlp()
 
 
 def _map_spacy_label(label: str) -> str:
@@ -265,10 +221,97 @@ def spacy_detect(doc, prompt: str):
         yield ent
 
 
+_PERSON_LABELS = frozenset({"PER", "PERSON"})
+
+
+# Lowercase particles allowed inside a full name (Jean de La Fontaine, Van der Berg).
+_NAME_PARTICLES = frozenset(
+    {
+        "de",
+        "du",
+        "des",
+        "la",
+        "le",
+        "d'",
+        "van",
+        "von",
+        "der",
+        "den",
+        "da",
+        "di",
+        "del",
+        "bin",
+        "ben",
+        "al",
+        "el",
+    }
+)
+_NON_NAME_CHARS = re.compile(r"[\d()\[\]{}=;:<>/\\@#$%*+|\"]")
+
+
+def _looks_like_full_name(text: str) -> bool:
+    """
+    2+ capitalised words, optional particles, no digits or code symbols.
+
+    The French model applied to English or code yields spans like "Help me write"
+    or "price DECIMAL(10,2": these are not names.
+    """
+    words = text.split()
+    if len(words) < 2 or _NON_NAME_CHARS.search(text):
+        return False
+    capitalised = 0
+    for w in words:
+        core = w.strip("'’.,")
+        if not core:
+            return False
+        if core.lower() in _NAME_PARTICLES:
+            continue
+        if core.lower().startswith(("d'", "d’")):
+            core = core[2:]  # d'Arc, d'Alembert
+        if not core[:1].isupper():
+            return False
+        capitalised += 1
+    return capitalised >= 2
+
+
+def _is_identified_person(ent) -> bool:
+    """A full name: a lone first name or capitalised word is not identifying."""
+    return ent.label_ in _PERSON_LABELS and _looks_like_full_name(ent.text.strip())
+
+
+def select_sensitive_entities(ents: list) -> list:
+    """
+    Keep only entities that are sensitive in context.
+
+    Places, organisations and MISC entities are public knowledge on their own
+    ("capitale de la France", "iPhone", "Révolution française"): fr_core_news_sm
+    tags them in nearly every prompt. They become quasi-identifiers only next to
+    an identified person ("Jean Dupont habite à Lyon"), so they are reported only
+    when such a person is present.
+    """
+    if not any(_is_identified_person(e) for e in ents):
+        return []
+    return [
+        e
+        for e in ents
+        if _is_identified_person(e)
+        or (e.label_ not in _PERSON_LABELS and not _is_sentence_initial_word(e))
+    ]
+
+
+def _is_sentence_initial_word(ent) -> bool:
+    """Single word opening a sentence: usually a capitalised verb ("Parle-moi", "Résume")."""
+    if len(ent.text.split()) > 1:
+        return False
+    if ent.start_char == 0:
+        return True
+    before = ent.doc.text[: ent.start_char].rstrip()
+    return not before or before[-1] in ".!?\n:"
+
+
 def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     try:
-        lang = _detect_language_code(prompt)
-        nlp = _nlp_for_ner("fr" if lang == "fr" else "en")
+        nlp = _nlp_for_ner()
         if nlp is None:
             return decision
         doc = nlp(prompt)
@@ -281,7 +324,7 @@ def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     seen_span: set[tuple[int, int]] = set()
     added = 0
 
-    for ent in spacy_detect(doc, prompt):
+    for ent in select_sensitive_entities(list(spacy_detect(doc, prompt))):
         key = (ent.start_char, ent.end_char)
         if key in seen_span:
             continue
@@ -517,7 +560,7 @@ def run_afe(
             suggestions=decision.suggestions,
         )
 
-    # Layer 3 — spaCy NER (always attempted when spacy_enabled)
+    # Layer 3 — spaCy NER (skipped when SPACY_ENABLED=false or the model is missing)
     try:
         decision = _apply_spacy_ner(decision, prompt)
     except Exception:

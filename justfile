@@ -37,9 +37,9 @@ install:
 install-api:
     cd "{{API_DIR}}" && uv python pin 3.13 && uv sync --group dev
 
-# Download the optional spaCy French model (skip if SPACY_ENABLED=false)
+# Check the spaCy French model (a pinned dependency installed by install-api)
 spacy:
-    cd "{{API_DIR}}" && uv run python -m spacy download fr_core_news_sm
+    cd "{{API_DIR}}" && uv run python -c "import spacy; print('fr_core_news_sm', spacy.load('fr_core_news_sm').meta['version'])"
 
 # Full first-time setup: env files + all dependencies
 bootstrap: setup-env install install-api

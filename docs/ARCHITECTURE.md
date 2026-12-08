@@ -200,10 +200,11 @@ PolicyDecision { action, score, graphTrace }
 
 ---
 
-## 5. Évolution V1 → V2 → V3
+## 5. Évolution V1 → V2
 
 | Version | Fonctionnalités ajoutées |
 |---------|--------------------------|
 | V1      | Regex baseline, MongoDB stub, pas d'agents |
 | V2 (actuel) | LangGraph StateGraph, 7 agents, SUGGEST_REPHRASE, SWIFT_BIC, IBAN, spaCy NER, GLiNER, vector search, image moderation, JWT auth, rate limiting |
-| V3 (prospectif) | AMUA (Analyse Multi-Utilisateurs Agrégée), RBAC multi-tenant, Firefox extension, IDE extension (VS Code), LLM local (Ollama) pour réduire dépendance OpenAI |
+
+Les évolutions prévues sont suivies dans [`TODO.md`](../TODO.md#roadmap-v3).

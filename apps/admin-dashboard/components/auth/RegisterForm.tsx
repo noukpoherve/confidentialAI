@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { registerUser } from "../../lib/api";
 import { setAuth } from "../../lib/auth-client";
@@ -20,6 +20,7 @@ export function RegisterForm({ locale, labels }: { locale: string; labels: Label
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const errorId = useId();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,16 +38,20 @@ export function RegisterForm({ locale, labels }: { locale: string; labels: Label
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      aria-describedby={error ? errorId : undefined}
+      className="mt-8 space-y-4"
+    >
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p id={errorId} role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
-        </div>
+        </p>
       )}
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+      <label className="block">
+        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {labels.email}
-        </label>
+        </span>
         <input
           type="email"
           required
@@ -55,11 +60,11 @@ export function RegisterForm({ locale, labels }: { locale: string; labels: Label
           className={inputCls}
           autoComplete="email"
         />
-      </div>
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+      </label>
+      <label className="block">
+        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {labels.password}
-        </label>
+        </span>
         <input
           type="password"
           required
@@ -69,7 +74,7 @@ export function RegisterForm({ locale, labels }: { locale: string; labels: Label
           className={inputCls}
           autoComplete="new-password"
         />
-      </div>
+      </label>
       <button
         type="submit"
         disabled={loading}

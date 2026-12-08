@@ -168,6 +168,55 @@ export function startRun(inputIds?: string[]): { ok: true; runId: string } | { o
   return { ok: true, runId };
 }
 
+// Cap each stdout/stderr field so the RSC payload stays small even for verbose suites.
+const LOG_FIELD_LIMIT = 40_000;
+
+function trimLog(value: string): string {
+  return value.length > LOG_FIELD_LIMIT ? `${value.slice(0, LOG_FIELD_LIMIT)}\n…[truncated]` : value;
+}
+
+function trimResult(result: ScenarioExecutionResult): ScenarioExecutionResult {
+  return { ...result, stdout: trimLog(result.stdout), stderr: trimLog(result.stderr) };
+}
+
+export interface ScenarioSnapshot {
+  id: string;
+  title: string;
+  description: string;
+  layer: TestScenario["layer"];
+  tags: string[];
+  latest: ScenarioExecutionResult | null;
+}
+
+export interface RunnerSnapshot {
+  scenarios: ScenarioSnapshot[];
+  activeRun: TestRunState | null;
+}
+
+/**
+ * Serializable view of the runner state for the UI.
+ * Omits each scenario's shell command and cwd: the client never needs them.
+ */
+export function getRunnerSnapshot(): RunnerSnapshot {
+  const scenarios = TEST_SCENARIOS.map(({ id, title, description, layer, tags }) => {
+    const latest = state.latestByScenario[id];
+    return { id, title, description, layer, tags, latest: latest ? trimResult(latest) : null };
+  });
+
+  const activeRun = getActiveRun();
+  return {
+    scenarios,
+    activeRun: activeRun
+      ? {
+          ...activeRun,
+          results: Object.fromEntries(
+            Object.entries(activeRun.results).map(([id, result]) => [id, trimResult(result)])
+          ),
+        }
+      : null,
+  };
+}
+
 export function getRunnerMeta() {
   return {
     workspaceRoot: workspaceRootFromDashboardCwd(),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginUser } from "../../lib/api";
 import { setAuth } from "../../lib/auth-client";
@@ -20,6 +20,7 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const errorId = useId();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -37,16 +38,20 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      aria-describedby={error ? errorId : undefined}
+      className="mt-8 space-y-4"
+    >
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p id={errorId} role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
-        </div>
+        </p>
       )}
-      <div suppressHydrationWarning>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+      <label className="block" suppressHydrationWarning>
+        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {labels.email}
-        </label>
+        </span>
         <input
           type="email"
           required
@@ -55,11 +60,11 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
           className={inputCls}
           autoComplete="email"
         />
-      </div>
-      <div suppressHydrationWarning>
-        <label className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
+      </label>
+      <label className="block" suppressHydrationWarning>
+        <span className="block text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {labels.password}
-        </label>
+        </span>
         <input
           type="password"
           required
@@ -68,7 +73,7 @@ export function LoginForm({ locale, labels }: { locale: string; labels: Labels }
           className={inputCls}
           autoComplete="current-password"
         />
-      </div>
+      </label>
       <button
         type="submit"
         disabled={loading}

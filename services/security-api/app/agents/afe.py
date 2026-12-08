@@ -18,6 +18,7 @@ from app.core.policy_engine import (
     _score_hits,
     analyze_prompt,
 )
+from app.core.spacy_detectors import get_nlp
 from app.core.user_store import get_user_store
 
 logger = logging.getLogger(__name__)
@@ -117,55 +118,10 @@ PROFANITY_TOKENS = frozenset(
     }
 )
 
-# Prefer large models when installed; fall back to sm so NER still runs (lg is often missing locally).
-_FR_NER_MODELS = ("fr_core_news_lg", "fr_core_news_md", "fr_core_news_sm")
-_EN_NER_MODELS = ("en_core_web_lg", "en_core_web_md", "en_core_web_sm")
 
-
-@lru_cache(maxsize=8)
-def _load_spacy_model(model_name: str):
-    import spacy
-
-    return spacy.load(model_name)
-
-
-def _nlp_for_ner(lang_code: str):
-    """
-    Return a loaded spaCy pipeline for NER, or None if no model could be loaded.
-    French text → try French models first; other languages → English then French sm as last resort.
-    """
-    use_fr = lang_code == "fr"
-    candidates = _FR_NER_MODELS if use_fr else (*_EN_NER_MODELS, *_FR_NER_MODELS)
-    last_err: Exception | None = None
-    for name in candidates:
-        try:
-            nlp = _load_spacy_model(name)
-            if name != (candidates[0] if use_fr else _EN_NER_MODELS[0]):
-                logger.info(
-                    "spaCy NER using fallback model %s (preferred lg/md not installed)",
-                    name,
-                )
-            return nlp
-        except Exception as e:
-            last_err = e
-            continue
-    if last_err:
-        logger.warning(
-            "spaCy NER disabled — no usable model (%s). Install: python -m spacy download fr_core_news_sm",
-            last_err,
-        )
-    return None
-
-
-def _detect_language_code(text: str) -> str:
-    try:
-        from langdetect import detect
-
-        if not (text or "").strip():
-            return "en"
-        return detect(text)
-    except Exception:
-        return "en"
+def _nlp_for_ner():
+    """Shared spaCy pipeline (one model in memory for the whole process)."""
+    return get_nlp()
 
 
 def _map_spacy_label(label: str) -> str:
@@ -267,8 +223,7 @@ def spacy_detect(doc, prompt: str):
 
 def _apply_spacy_ner(decision: PolicyDecision, prompt: str) -> PolicyDecision:
     try:
-        lang = _detect_language_code(prompt)
-        nlp = _nlp_for_ner("fr" if lang == "fr" else "en")
+        nlp = _nlp_for_ner()
         if nlp is None:
             return decision
         doc = nlp(prompt)
@@ -517,7 +472,7 @@ def run_afe(
             suggestions=decision.suggestions,
         )
 
-    # Layer 3 — spaCy NER (always attempted when spacy_enabled)
+    # Layer 3 — spaCy NER (skipped when SPACY_ENABLED=false or the model is missing)
     try:
         decision = _apply_spacy_ner(decision, prompt)
     except Exception:

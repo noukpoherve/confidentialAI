@@ -110,3 +110,24 @@ def test_spacy_model_is_installed():
 
     nlp = spacy.load(config.settings.spacy_model)
     assert nlp.lang == "fr"
+
+
+def test_spacy_is_loaded_once_and_lightweight(monkeypatch):
+    """Two consumers, one pipeline without unused components (OOM regression)."""
+    from app.agents import afe
+    from app.core import spacy_detectors
+
+    monkeypatch.setattr(config.settings, "spacy_enabled", True)
+    nlp = spacy_detectors.get_nlp()
+    assert nlp is not None
+    assert afe._nlp_for_ner() is nlp
+    assert spacy_detectors._ensure_matcher()[0] is nlp
+    assert set(nlp.pipe_names).isdisjoint(spacy_detectors._UNUSED_COMPONENTS)
+    assert "ner" in nlp.pipe_names
+
+
+def test_spacy_disabled_skips_ner(monkeypatch):
+    from app.agents import afe
+
+    monkeypatch.setattr(config.settings, "spacy_enabled", False)
+    assert afe._nlp_for_ner() is None

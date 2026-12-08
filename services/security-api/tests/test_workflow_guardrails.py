@@ -58,8 +58,7 @@ def test_workflow_person_false_positive_filtered_for_lowercase_insult(
                 [FakeEnt("fuck you", "PERSON", start=0, start_char=0, end_char=8)]
             )
 
-    monkeypatch.setattr(afe, "_detect_language_code", lambda _text: "en")
-    monkeypatch.setattr(afe, "_nlp_for_ner", lambda _lang: FakeNlp())
+    monkeypatch.setattr(afe, "_nlp_for_ner", lambda: FakeNlp())
 
     decision = run_afe(prompt="fuck you", user_consent=False)
     detected_types = {d["type"] for d in decision.detections}
@@ -87,8 +86,7 @@ def test_workflow_person_name_still_detected_when_capitalized(monkeypatch) -> No
     fake_doc = SimpleNamespace(
         ents=[FakeEnt("John Doe", "PERSON", start=1, start_char=7, end_char=15)]
     )
-    monkeypatch.setattr(afe, "_detect_language_code", lambda _text: "en")
-    monkeypatch.setattr(afe, "_nlp_for_ner", lambda _lang: (lambda _prompt: fake_doc))
+    monkeypatch.setattr(afe, "_nlp_for_ner", lambda: (lambda _prompt: fake_doc))
 
     decision = run_afe(prompt="hello John Doe", user_consent=False)
     detected_types = {d["type"] for d in decision.detections}

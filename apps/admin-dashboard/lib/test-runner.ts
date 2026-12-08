@@ -174,3 +174,47 @@ export function getRunnerMeta() {
     activeRunId: state.activeRunId,
   };
 }
+
+// Logs are capped per field so the page payload stays small (40 KB each).
+const LOG_FIELD_LIMIT = 40_000;
+
+function trimLog(text: string): string {
+  return text.length > LOG_FIELD_LIMIT ? `${text.slice(0, LOG_FIELD_LIMIT)}\n…[truncated]` : text;
+}
+
+function trimResult(result: ScenarioExecutionResult): ScenarioExecutionResult {
+  return { ...result, stdout: trimLog(result.stdout), stderr: trimLog(result.stderr) };
+}
+
+// Only what the page displays: shell commands and server paths stay on the server.
+export type ScenarioView = Pick<TestScenario, "id" | "title" | "description" | "layer" | "tags"> & {
+  latest: ScenarioExecutionResult | null;
+};
+
+export interface RunnerSnapshot {
+  scenarios: ScenarioView[];
+  activeRun: TestRunState | null;
+}
+
+/** Current runner state, logs trimmed: rendered server-side by the test-runner page. */
+export function getRunnerSnapshot(): RunnerSnapshot {
+  const activeRun = getActiveRun();
+  return {
+    scenarios: listScenarios().map(({ id, title, description, layer, tags, latest }) => ({
+      id,
+      title,
+      description,
+      layer,
+      tags,
+      latest: latest ? trimResult(latest) : null,
+    })),
+    activeRun: activeRun
+      ? {
+          ...activeRun,
+          results: Object.fromEntries(
+            Object.entries(activeRun.results).map(([id, r]) => [id, trimResult(r)]),
+          ),
+        }
+      : null,
+  };
+}

@@ -39,7 +39,7 @@ Two state graphs are compiled:
    - `ac` node: arbitration
    - trace example: `["avs", "llm_classifier", "ac"]`
 
-The API returns this execution order as `graphTrace` so each decision is auditable.
+The execution order is stored as `graphTrace` on incidents only (never returned to the extension) so each decision stays auditable.
 
 ## 3) Endpoint workflows
 
@@ -54,7 +54,7 @@ flowchart TD
     C --> VS[vector_search optional]
     VS --> D[LLM classifier optional]
     D --> E[AC node]
-    E --> F[AnalyzeResponse with graphTrace]
+    E --> F[AnalyzeResponse (no graphTrace)]
     F --> G[Persist incident]
     G --> H[Optional Telegram alert]
     G --> I[Optional Qdrant index on BLOCK/WARN]
@@ -70,7 +70,7 @@ flowchart TD
     B --> C[AVS node]
     C --> D[LLM classifier node optional]
     D --> E[AC node]
-    E --> F[ValidateResponseResponse with graphTrace]
+    E --> F[ValidateResponseResponse (no graphTrace)]
     F --> G[Persist incident]
     G --> H[Optional Telegram alert]
 ```
@@ -96,7 +96,7 @@ Endpoint: `GET /v1/incidents`
 
 The following fields are now available for tracing:
 
-- API responses: `graphTrace`
+- API responses: no `graphTrace` (internal only)
 - stored incidents: `graphTrace`, `incidentType`, `contentPreview`
 
 This provides a minimal but concrete explanation of what the LangGraph pipeline executed.
@@ -142,8 +142,8 @@ Manual API checks (after starting server):
 
 Expected:
 
-- analyze response includes `graphTrace` starting with `["afe", "vector_search", "llm_classifier", "ac"]` (or `["afe", "vector_search", "ac"]` if the LLM classifier was skipped after a vector match)
-- validate-response includes `graphTrace: ["avs", "llm_classifier", "ac"]` (response pipeline has no `vector_search` node)
+- stored incident `graphTrace` for analyze starts with `["afe", "vector_search", "llm_classifier", "ac"]` (or `["afe", "vector_search", "ac"]` if the LLM classifier was skipped after a vector match)
+- stored incident `graphTrace` for validate-response: ["avs", "llm_classifier", "ac"]` (response pipeline has no `vector_search` node)
 - incidents include `incidentType` and `graphTrace`
 
 ## 7) Current limits and next increment

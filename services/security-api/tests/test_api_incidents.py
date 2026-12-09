@@ -58,8 +58,7 @@ def test_analyze_persists_incident_and_lists_it(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["action"] in {"ANONYMIZE", "WARN", "BLOCK", "ALLOW", "SUGGEST_REPHRASE"}
-    assert body["graphTrace"][0] == "afe"
-    assert "ac" in body["graphTrace"]
+    assert "graphTrace" not in body
 
     listed = client.get("/v1/incidents", headers=_auth_headers())
     assert listed.status_code == 200
@@ -84,8 +83,7 @@ def test_analyze_stays_available_if_incident_store_fails(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["requestId"] == "req-api-test-1"
-    assert body["graphTrace"][0] == "afe"
-    assert "ac" in body["graphTrace"]
+    assert "graphTrace" not in body
 
 
 def test_validate_response_creates_response_incident(monkeypatch) -> None:
@@ -104,8 +102,7 @@ def test_validate_response_creates_response_incident(monkeypatch) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["requestId"] == "req-response-test-1"
-    assert body["graphTrace"][0] == "avs"
-    assert "ac" in body["graphTrace"]
+    assert "graphTrace" not in body
 
     listed = client.get("/v1/incidents", headers=_auth_headers())
     assert listed.status_code == 200

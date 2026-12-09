@@ -87,7 +87,6 @@ def analyze(
         detections=decision.detections,
         redactions=decision.redactions,
         createdAt=decision.created_at,
-        graphTrace=execution.graph_trace,
         suggestions=decision.suggestions,
     )
     incident = _build_incident_payload(
@@ -125,7 +124,6 @@ def validate_response(
         detections=decision.detections,
         redactions=decision.redactions,
         createdAt=decision.created_at,
-        graphTrace=execution.graph_trace,
         suggestions=decision.suggestions,
     )
     incident = _build_incident_payload(
